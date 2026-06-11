@@ -1,173 +1,105 @@
 """
-Melody Database Module
-Manages the song database: loading MIDI files, caching pitch contours,
-and interfacing with PostgreSQL.
+Lyrics Database Module
+Manages the song database: loading lyrics from PostgreSQL,
+and performing fuzzy string matching.
 """
 
-import os
-import numpy as np
-import mido
-import librosa
-from config import Config
+from typing import List, Dict
+from thefuzz import process, fuzz
 
-
-class MelodyDatabase:
+class LyricsDatabase:
     """
-    Manages the melody reference database.
-    On startup, loads all pitch contours into memory for fast DTW matching.
-    Supports both MIDI file loading and PostgreSQL storage.
+    Manages the song database and performs fuzzy lyrics matching.
     """
 
     def __init__(self):
-        self._cache: dict = {}  # In-memory cache: {song_id: {name, contour, ...}}
-        self._db_conn = None
+        # Database in-memory. Structure: 
+        # {song_id: {id, name, artist, lyrics, duration_seconds}}
+        self._songs: Dict[int, Dict] = {}
 
-    def load_from_midi_files(self) -> int:
+    def load_from_postgres(self, connection_string: str) -> int:
         """
-        Load all MIDI files from the configured MIDI directory.
-        Extracts pitch contours and stores them in the cache.
-
-        Returns:
-            Number of songs loaded
-        """
-        midi_dir = Config.MIDI_DIR
-        if not os.path.exists(midi_dir):
-            print(f"[MelodyDB] MIDI directory not found: {midi_dir}")
-            return 0
-
-        count = 0
-        for filename in sorted(os.listdir(midi_dir)):
-            if not filename.lower().endswith((".mid", ".midi")):
-                continue
-
-            filepath = os.path.join(midi_dir, filename)
-            try:
-                contour = self._midi_to_pitch_contour(filepath)
-                if len(contour) < 5:
-                    print(f"[MelodyDB] Skipping {filename}: contour too short")
-                    continue
-
-                song_id = os.path.splitext(filename)[0]
-                song_name = self._filename_to_title(song_id)
-
-                self._cache[song_id] = {
-                    "name": song_name,
-                    "artist": "Unknown",
-                    "contour": contour,
-                    "midi_file": filename,
-                }
-                count += 1
-                print(f"[MelodyDB] Loaded: {song_name} ({len(contour)} notes)")
-
-            except Exception as e:
-                print(f"[MelodyDB] Error loading {filename}: {e}")
-
-        print(f"[MelodyDB] Total songs loaded: {count}")
-        return count
-
-    def load_from_postgres(self, connection_string: str = None) -> int:
-        """
-        Load pitch contours from PostgreSQL database.
-
-        Args:
-            connection_string: PostgreSQL connection URL
-
-        Returns:
-            Number of songs loaded
+        Load songs and lyrics from PostgreSQL database.
         """
         import psycopg2
 
-        conn_str = connection_string or Config.DATABASE_URL
         try:
-            conn = psycopg2.connect(conn_str)
+            conn = psycopg2.connect(connection_string)
             cursor = conn.cursor()
-            cursor.execute(
-                "SELECT id, name, artist, pitch_contour, chroma_contour FROM songs "
-                "WHERE pitch_contour IS NOT NULL"
-            )
-
-            count = 0
+            
+            self._songs.clear()
+            
+            # Load songs
+            cursor.execute("SELECT id, name, artist, lyrics, duration_seconds FROM songs")
             for row in cursor.fetchall():
-                song_id = str(row[0])
-                self._cache[song_id] = {
+                song_id = row[0]
+                self._songs[song_id] = {
+                    "id": song_id,
                     "name": row[1],
                     "artist": row[2] or "Unknown",
-                    "contour": np.array(row[3], dtype=float),
-                    "chroma_contour": row[4],  # 12×N list or None
+                    "lyrics": row[3] or "",
+                    "duration_seconds": row[4]
                 }
-                count += 1
-
+                
             cursor.close()
             conn.close()
-            print(f"[MelodyDB] Loaded {count} songs from PostgreSQL")
-            return count
+            print(f"[LyricsDB] Loaded {len(self._songs)} songs with lyrics from PostgreSQL")
+            return len(self._songs)
 
         except Exception as e:
-            print(f"[MelodyDB] PostgreSQL connection failed: {e}")
-            print("[MelodyDB] Falling back to MIDI files...")
-            return self.load_from_midi_files()
+            print(f"[LyricsDB] PostgreSQL connection failed: {e}")
+            return 0
 
-    def get_all(self) -> dict:
-        """Return the full in-memory database."""
-        return self._cache
+    def match_lyrics(self, recognized_text: str) -> List[Dict]:
+        """
+        Finds the best matching songs based on recognized text using fuzzy string matching.
+        """
+        if not recognized_text or not self._songs:
+            return []
 
-    def get_song(self, song_id: str) -> dict | None:
-        """Get a single song by ID."""
-        return self._cache.get(song_id)
+        # Prepare choices for thefuzz
+        # dict of {song_id: lyrics}
+        choices = {song_id: song["lyrics"] for song_id, song in self._songs.items() if song["lyrics"]}
+        
+        if not choices:
+            return []
+
+        # Use thefuzz to extract top matches
+        # extract() returns list of tuples: (matched_string, score, match_key)
+        # We use partial_ratio because the user might only sing a part of the song
+        matches = process.extract(
+            recognized_text, 
+            choices, 
+            scorer=fuzz.partial_ratio, 
+            limit=10
+        )
+
+        results = []
+        for index, (matched_lyrics, score, song_id) in enumerate(matches):
+            song_data = self._songs[song_id]
+            
+            # Simulated distance for compatibility with frontend (0 means perfect match)
+            distance = round(100.0 - score, 2)
+            
+            results.append({
+                "song_id": song_id,
+                "song_name": song_data.get("name", f"Song {song_id}"),
+                "artist": song_data.get("artist", "Unknown"),
+                "distance": distance,
+                "confidence": round(score, 1),
+                "matched_lyrics_snippet": matched_lyrics[:100] + "..." if len(matched_lyrics) > 100 else matched_lyrics
+            })
+            
+        return results
 
     def get_song_count(self) -> int:
-        """Return the number of songs in the database."""
-        return len(self._cache)
+        return len(self._songs)
 
     def get_song_list(self) -> list[dict]:
-        """Return list of all songs (without contour data for API responses)."""
-        return [
-            {
-                "id": sid,
-                "name": data["name"],
-                "artist": data["artist"],
-            }
-            for sid, data in self._cache.items()
-        ]
+        return list(self._songs.values())
 
-    @staticmethod
-    def _midi_to_pitch_contour(midi_path: str) -> np.ndarray:
-        """
-        Convert a MIDI file to a normalized pitch contour.
-
-        Extracts note-on events from the MIDI file and converts
-        them to a sequence of MIDI note numbers, then normalizes
-        by subtracting the mean for key invariance.
-
-        Args:
-            midi_path: Path to the MIDI file
-
-        Returns:
-            Normalized pitch contour as numpy array
-        """
-        mid = mido.MidiFile(midi_path)
-        notes = []
-
-        for track in mid.tracks:
-            for msg in track:
-                if msg.type == "note_on" and msg.velocity > 0:
-                    notes.append(float(msg.note))
-
-        if not notes:
-            return np.array([])
-
-        contour = np.array(notes, dtype=float)
-
-        # Normalize: subtract mean for key invariance
-        contour = contour - np.mean(contour)
-
-        return contour
-
-    @staticmethod
-    def _filename_to_title(filename: str) -> str:
-        """Convert a filename like 'happy_birthday' to 'Happy Birthday'."""
-        return filename.replace("_", " ").replace("-", " ").title()
-
+    def get_all(self) -> dict:
+        return self._songs
 
 # Singleton instance
-melody_db = MelodyDatabase()
+melody_db = LyricsDatabase()

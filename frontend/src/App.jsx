@@ -1,6 +1,5 @@
 import { useState } from "react";
 import AudioRecorder from "./components/AudioRecorder";
-import FileUploader from "./components/FileUploader";
 import ResultList from "./components/ResultList";
 import SearchStatus from "./components/SearchStatus";
 import { searchByAudio } from "./services/api";
@@ -11,11 +10,11 @@ function App() {
   const [results, setResults] = useState(null);
   const [processingTime, setProcessingTime] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
-  const [activeTab, setActiveTab] = useState("record"); // "record" | "upload"
+  const [recognizedText, setRecognizedText] = useState(null);
 
   const isProcessing = ["uploading", "analyzing", "matching"].includes(status);
 
-  async function handleSearch(audioBlob, filename = "recording.wav", source = "record") {
+  async function handleSearch(audioBlob, filename = "recording.wav") {
     try {
       setErrorMsg(null);
       setResults(null);
@@ -23,13 +22,14 @@ function App() {
 
       setTimeout(() => setStatus("analyzing"), 500);
 
-      const response = await searchByAudio(audioBlob, filename, source);
+      const response = await searchByAudio(audioBlob, filename);
 
       setStatus("done");
 
       if (response.success && response.results) {
         setResults(response.results);
         setProcessingTime(response.processingTime);
+        setRecognizedText(response.recognized_text);
       } else {
         setErrorMsg(response.error || "No results found");
         setStatus("error");
@@ -42,11 +42,7 @@ function App() {
   }
 
   function handleRecordingComplete(audioBlob) {
-    handleSearch(audioBlob, "recording.wav", "record");
-  }
-
-  function handleFileSelect(file) {
-    handleSearch(file, file.name, "upload");
+    handleSearch(audioBlob, "recording.wav");
   }
 
   return (
@@ -59,47 +55,22 @@ function App() {
       {/* Header */}
       <header className="app-header">
         <div className="logo">
-          <span className="logo-icon">🎵</span>
-          <h1>MelodyFind</h1>
+          <span className="logo-icon">🎤</span>
+          <h1>LyricsFind</h1>
         </div>
-        <p className="subtitle">Hum a melody, find the song</p>
+        <p className="subtitle">Sing or speak lyrics, find the song</p>
       </header>
 
       {/* Main Content */}
       <main className="app-main">
         {/* Input Card */}
         <div className="glass-card input-card">
-          {/* Tabs */}
-          <div className="tab-bar">
-            <button
-              className={`tab ${activeTab === "record" ? "active" : ""}`}
-              onClick={() => setActiveTab("record")}
-              id="tab-record"
-            >
-              🎤 Record
-            </button>
-            <button
-              className={`tab ${activeTab === "upload" ? "active" : ""}`}
-              onClick={() => setActiveTab("upload")}
-              id="tab-upload"
-            >
-              📁 Upload
-            </button>
-          </div>
-
           {/* Tab Content */}
           <div className="tab-content">
-            {activeTab === "record" ? (
-              <AudioRecorder
-                onRecordingComplete={handleRecordingComplete}
-                disabled={isProcessing}
-              />
-            ) : (
-              <FileUploader
-                onFileSelect={handleFileSelect}
-                disabled={isProcessing}
-              />
-            )}
+            <AudioRecorder
+              onRecordingComplete={handleRecordingComplete}
+              disabled={isProcessing}
+            />
           </div>
 
           {/* Status */}
@@ -115,12 +86,12 @@ function App() {
         )}
 
         {/* Results */}
-        <ResultList results={results} processingTime={processingTime} />
+        <ResultList results={results} processingTime={processingTime} recognizedText={recognizedText} />
       </main>
 
       {/* Footer */}
       <footer className="app-footer">
-        <p>Query by Humming System • Powered by DTW + pYIN</p>
+        <p>Query by Lyrics System • Powered by Speech-to-Text</p>
       </footer>
     </div>
   );

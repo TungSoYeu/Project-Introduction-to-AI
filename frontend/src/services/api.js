@@ -11,17 +11,13 @@ const api = axios.create({
  * Upload audio blob and search for matching songs.
  * @param {Blob} audioBlob - WAV audio blob
  * @param {string} filename - Original filename
- * @param {string} source - Source type: "record" or "upload"
  * @returns {Promise<object>} - Search results
  */
-export async function searchByAudio(audioBlob, filename = "recording.wav", source = "record") {
+export async function searchByAudio(audioBlob, filename = "recording.wav") {
   const formData = new FormData();
   formData.append("audio", audioBlob, filename);
-  formData.append("source", source);
 
-  const response = await api.post("/api/search", formData, {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
+  const response = await api.post("/api/search", formData);
 
   return response.data;
 }

@@ -1,32 +1,32 @@
 # 📋 Tài liệu Yêu cầu (Requirement Specification)
 
-## Hệ thống Tìm kiếm Bài hát bằng Giọng Ngân nga (Query by Humming - QBH)
+## Hệ thống Tìm kiếm Bài hát qua Lời (Query by Lyrics / Speech-to-Text)
 
 ---
 
 ## 1. Tổng quan Dự án
 
 ### 1.1 Mô tả
-Xây dựng một ứng dụng web cho phép người dùng thu âm trực tiếp giọng ngân nga (giai điệu không lời) và hệ thống sẽ trả về tên bài hát gốc có giai điệu khớp nhất.
+Xây dựng một ứng dụng web cho phép người dùng thu âm trực tiếp lời bài hát (bằng cách hát hoặc đọc) và hệ thống sẽ dùng AI nhận diện giọng nói (Speech-to-Text) để chuyển thành văn bản, sau đó trả về tên bài hát gốc có lời khớp nhất.
 
 ### 1.2 Đối tượng sử dụng
-- Người dùng phổ thông muốn tìm bài hát qua giai điệu nhớ được
-- Không yêu cầu kiến thức âm nhạc chuyên sâu
+- Người dùng phổ thông muốn tìm bài hát qua lời hát nhớ được.
+- Không yêu cầu kiến thức âm nhạc chuyên sâu.
 
 ### 1.3 Phạm vi
 - Ứng dụng web chạy trên trình duyệt hiện đại (Chrome, Firefox, Edge, Safari)
 - Hỗ trợ thu âm trực tiếp từ microphone
-- Cơ sở dữ liệu bài hát sử dụng tập dữ liệu MIR-QBSH (48 bài MIDI chuẩn + 4,431 mẫu humming)
+- Cơ sở dữ liệu bài hát lưu trữ lời (lyrics) của các bài hát phổ biến.
 
 ---
 
 ## 2. Yêu cầu Chức năng (Functional Requirements)
 
-### FR-01: Thu âm Giọng ngân nga
+### FR-01: Thu âm Lời bài hát
 | Thuộc tính | Mô tả |
 |---|---|
 | **ID** | FR-01 |
-| **Mô tả** | Người dùng có thể thu âm giọng ngân nga trực tiếp từ trình duyệt |
+| **Mô tả** | Người dùng có thể thu âm lời bài hát trực tiếp từ trình duyệt |
 | **Đầu vào** | Âm thanh từ microphone |
 | **Đầu ra** | File audio định dạng WAV |
 | **Điều kiện** | Người dùng cho phép truy cập microphone |
@@ -41,23 +41,23 @@ Xây dựng một ứng dụng web cho phép người dùng thu âm trực tiế
 | **Đầu ra** | Request HTTP chứa file audio |
 | **Điều kiện** | Thu âm đã hoàn tất, file hợp lệ |
 
-### FR-03: Trích xuất Đặc trưng Âm thanh
+### FR-03: Chuyển đổi Giọng nói thành Văn bản (Speech-to-Text)
 | Thuộc tính | Mô tả |
 |---|---|
 | **ID** | FR-03 |
-| **Mô tả** | AI Microservice phân tích file audio và trích xuất pitch contour |
+| **Mô tả** | AI Microservice phân tích file audio và chuyển đổi giọng nói thành văn bản |
 | **Đầu vào** | File WAV |
-| **Đầu ra** | Mảng số thực biểu diễn cao độ (pitch) theo thời gian |
-| **Thuật toán** | pYIN (probabilistic YIN) hoặc CREPE |
+| **Đầu ra** | Văn bản (Text) chứa lời bài hát được nhận diện |
+| **Thuật toán** | Google Speech Recognition (STT API) hoặc Whisper |
 
 ### FR-04: So sánh và Xếp hạng kết quả
 | Thuộc tính | Mô tả |
 |---|---|
 | **ID** | FR-04 |
-| **Mô tả** | So sánh pitch contour đầu vào với database bằng DTW |
-| **Đầu vào** | Pitch contour từ FR-03 + Database melody |
-| **Đầu ra** | Danh sách Top-N bài hát khớp nhất (sắp xếp theo khoảng cách DTW) |
-| **Thuật toán** | Dynamic Time Warping (DTW) |
+| **Mô tả** | So sánh văn bản nhận diện được với lời bài hát trong database |
+| **Đầu vào** | Văn bản từ FR-03 + Database lyrics |
+| **Đầu ra** | Danh sách Top-N bài hát khớp nhất (sắp xếp theo độ tương đồng chuỗi) |
+| **Thuật toán** | Fuzzy String Matching (thefuzz / Levenshtein Distance) |
 
 ### FR-05: Hiển thị Kết quả
 | Thuộc tính | Mô tả |
@@ -71,7 +71,7 @@ Xây dựng một ứng dụng web cho phép người dùng thu âm trực tiế
 | Thuộc tính | Mô tả |
 |---|---|
 | **ID** | FR-06 |
-| **Mô tả** | Người dùng có thể nghe lại đoạn ngân nga đã thu |
+| **Mô tả** | Người dùng có thể nghe lại đoạn thu âm của mình |
 | **Đầu vào** | File WAV đã thu |
 | **Đầu ra** | Phát audio trên trình duyệt |
 
@@ -107,8 +107,8 @@ Xây dựng một ứng dụng web cho phép người dùng thu âm trực tiế
 - Hiển thị trạng thái rõ ràng: đang thu âm → đang xử lý → kết quả
 
 ### NFR-03: Độ chính xác
-- Top-5 accuracy >= **60%** trên tập dữ liệu MIR-QBSH
-- Top-1 accuracy >= **40%** trên tập dữ liệu MIR-QBSH
+- Top-5 accuracy >= **80%** với giọng đọc/hát rõ ràng, ít tạp âm.
+- Nhận diện đúng ngôn ngữ bài hát (Tiếng Anh/Tiếng Việt).
 
 ### NFR-04: Tương thích
 - Trình duyệt: Chrome 90+, Firefox 88+, Edge 90+, Safari 14+
@@ -127,7 +127,7 @@ Xây dựng một ứng dụng web cho phép người dùng thu âm trực tiế
 | **Audio Format** | WAV, mono, 16kHz sample rate, 16-bit |
 | **Upload Formats** | WAV, MP3, WebM — tối đa 10MB |
 | **Thời lượng thu âm** | 3-15 giây (thu trực tiếp), 3-30 giây (upload) |
-| **Database** | PostgreSQL + MIR-QBSH dataset (48 MIDI files ground truth) |
+| **Database** | PostgreSQL chứa metadata và lời bài hát (lyrics) |
 | **Deployment** | Cloud: Vercel (FE) + Railway (BE/AI) + Neon (PostgreSQL) |
 
 ---
@@ -138,7 +138,7 @@ Xây dựng một ứng dụng web cho phép người dùng thu âm trực tiế
 graph TD
     A[👤 Người dùng] --> B[Mở ứng dụng web]
     B --> C[Nhấn nút Thu âm]
-    C --> D[Ngân nga giai điệu]
+    C --> D[Hát hoặc đọc lời bài hát]
     D --> E[Nhấn Dừng thu âm]
     E --> F{Xác nhận gửi?}
     F -->|Có| G[Gửi audio lên server]
@@ -162,7 +162,7 @@ sequenceDiagram
     participant FE as 🖥️ Frontend (React)
     participant BE as ⚙️ Backend (Express)
     participant AI as 🤖 AI Service (Python)
-    participant DB as 💾 Melody Database
+    participant DB as 💾 Database (Lyrics)
 
     U->>FE: Nhấn nút "Thu âm"
     FE->>FE: Bắt đầu ghi âm (Web Audio API)
@@ -171,13 +171,13 @@ sequenceDiagram
     FE->>BE: POST /api/search (multipart/form-data)
     BE->>BE: Lưu file tạm (.wav)
     BE->>AI: POST /analyze (file path)
-    AI->>AI: Trích xuất Pitch Contour (pYIN)
-    AI->>DB: Lấy pitch contour các bài mẫu
-    AI->>AI: Tính DTW distance cho từng bài
-    AI->>AI: Sắp xếp kết quả theo distance
-    AI-->>BE: Top-N kết quả
+    AI->>AI: Nhận diện Speech-to-Text (STT)
+    AI->>DB: Lấy danh sách lời bài hát
+    AI->>AI: Tính Fuzzy Similarity cho từng bài
+    AI->>AI: Sắp xếp kết quả theo độ khớp (%)
+    AI-->>BE: Text nhận diện + Top-N kết quả
     BE->>BE: Xóa file tạm
-    BE-->>FE: JSON response (danh sách bài hát)
+    BE-->>FE: JSON response (text + danh sách bài hát)
     FE-->>U: Hiển thị kết quả
 ```
 
@@ -189,8 +189,8 @@ sequenceDiagram
 |---|---|---|---|
 | FR-01: Thu âm | Frontend | 🔴 Cao | Chưa triển khai |
 | FR-02: Gửi request | Frontend + Backend | 🔴 Cao | Chưa triển khai |
-| FR-03: Pitch extraction | AI Microservice | 🔴 Cao | Chưa triển khai |
-| FR-04: DTW matching | AI Microservice | 🔴 Cao | Chưa triển khai |
+| FR-03: Speech-to-Text | AI Microservice | 🔴 Cao | Chưa triển khai |
+| FR-04: Fuzzy matching | AI Microservice | 🔴 Cao | Chưa triển khai |
 | FR-05: Hiển thị kết quả | Frontend | 🔴 Cao | Chưa triển khai |
 | FR-06: Phát lại bản thu | Frontend | 🟡 Trung bình | Chưa triển khai |
 | FR-07: Waveform | Frontend | 🟡 Trung bình | Chưa triển khai |

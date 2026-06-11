@@ -1,6 +1,6 @@
 """
-QBH AI Microservice - Flask Application
-Provides REST API endpoints for audio analysis and melody matching.
+Lyrics Search AI Microservice - Flask Application
+Provides REST API endpoints for speech-to-text and lyrics matching.
 """
 
 import os
@@ -11,8 +11,7 @@ from flask_cors import CORS
 from werkzeug.utils import secure_filename
 
 from config import Config
-from core.pitch_extractor import extract_pitch, extract_chroma
-from core.dtw_matcher import find_matches
+from core.speech_recognizer import SpeechRecognizer
 from core.melody_database import melody_db
 
 
@@ -24,13 +23,15 @@ def create_app():
     Config.ensure_dirs()
 
     # ─── Load melody database on startup ─────────────────────────
-    print("[QBH AI Service] Loading melody database...")
+    print("[Lyrics Search AI] Loading lyrics database...")
     try:
         count = melody_db.load_from_postgres(Config.DATABASE_URL)
         if count == 0:
-            print("[QBH AI Service] WARNING: No songs loaded! Add MIDI files to data/midi/ or seed the database.")
+            print("[Lyrics Search AI] WARNING: No songs loaded! Please seed the database.")
     except Exception as e:
-        print(f"[QBH AI Service] Database load error: {e}")
+        print(f"[Lyrics Search AI] Database load error: {e}")
+
+    recognizer = SpeechRecognizer()
 
     # ─── Routes ──────────────────────────────────────────────────
 
@@ -39,17 +40,17 @@ def create_app():
         """Health check endpoint."""
         return jsonify({
             "status": "ok",
-            "service": "QBH AI Microservice",
+            "service": "Lyrics Search AI Microservice",
             "songs_loaded": melody_db.get_song_count(),
         })
 
     @app.route("/analyze", methods=["POST"])
     def analyze_audio():
         """
-        Analyze an uploaded audio file and find matching songs.
+        Analyze an uploaded audio file (Speech-to-Text) and find matching songs.
 
         Expects: multipart/form-data with 'audio' file field
-        Returns: JSON with top-N matching songs
+        Returns: JSON with recognized text and top-N matching songs
         """
         start_time = time.time()
 
@@ -68,38 +69,47 @@ def create_app():
         try:
             audio_file.save(filepath)
 
-            # Determine which algorithm to use based on source
-            source = request.form.get("source", "record")
-            print(f"[QBH AI Service] Source: {source}, Algorithm: {'chroma' if source == 'upload' else 'pitch'}")
+            # Transcribe audio to text
+            print("[Lyrics Search AI] Transcribing audio...")
+            recognized_text = recognizer.transcribe_audio(filepath)
+            try:
+                print(f"[Lyrics Search AI] Recognized Text: '{recognized_text}'")
+            except UnicodeEncodeError:
+                print("[Lyrics Search AI] Recognized Text: <Unicode Text>")
 
-            if source == "upload":
-                # Polyphonic audio: use Chroma Subsequence DTW
-                query_features = extract_chroma(filepath)
-                algorithm = "chroma"
-            else:
-                # Humming/recording: use pYIN + 1D DTW
-                query_features = extract_pitch(filepath)
-                algorithm = "pitch"
 
-            # Compare against database using DTW
-            database = melody_db.get_all()
-            if not database:
+            if not recognized_text:
                 return jsonify({
-                    "error": "No songs in database. Please add MIDI files.",
+                    "success": False,
+                    "error": "Could not understand audio. Please sing or speak clearly.",
+                    "recognized_text": "",
+                    "results": []
+                }), 200
+
+            algorithm = "speech-to-text (fuzzy match)"
+
+            # Compare against database
+            if melody_db.get_song_count() == 0:
+                return jsonify({
+                    "error": "No songs in database. Please seed the database.",
                     "results": [],
                 }), 200
 
-            results = find_matches(query_features, database, algorithm=algorithm)
+            results = melody_db.match_lyrics(recognized_text)
 
             # Debug: log results
             for r in results:
-                print(f"  [{r['song_name']}] distance={r['distance']}, confidence={r['confidence']}%")
+                try:
+                    print(f"  [{r['song_name']}] distance={r['distance']}, confidence={r['confidence']}%")
+                except UnicodeEncodeError:
+                    print(f"  [<Unicode Song Name>] distance={r['distance']}, confidence={r['confidence']}%")
 
             # Calculate processing time
             processing_time = round(time.time() - start_time, 3)
 
             return jsonify({
                 "success": True,
+                "recognized_text": recognized_text,
                 "results": [
                     {
                         "rank": i + 1,
@@ -108,6 +118,7 @@ def create_app():
                         "artist": r["artist"],
                         "distance": r["distance"],
                         "confidence": r["confidence"],
+                        "matchedSnippet": r.get("matched_lyrics_snippet", "")
                     }
                     for i, r in enumerate(results)
                 ],

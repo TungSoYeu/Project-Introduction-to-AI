@@ -2,7 +2,7 @@
  * Search results list component.
  * Displays top-N matching songs with confidence scores and animations.
  */
-export default function ResultList({ results, processingTime }) {
+export default function ResultList({ results, processingTime, recognizedText }) {
   if (!results || results.length === 0) {
     return (
       <div className="results-empty">
@@ -35,6 +35,13 @@ export default function ResultList({ results, processingTime }) {
         )}
       </div>
 
+      {recognizedText && (
+        <div className="recognized-text-banner" style={{ background: "rgba(255,255,255,0.05)", padding: "12px", borderRadius: "8px", marginBottom: "16px", border: "1px solid rgba(255,255,255,0.1)" }}>
+          <p style={{ margin: 0, fontSize: "0.9rem", color: "rgba(255,255,255,0.7)" }}>AI Nghe Được:</p>
+          <p style={{ margin: "4px 0 0 0", fontStyle: "italic", fontWeight: "bold" }}>"{recognizedText}"</p>
+        </div>
+      )}
+
       <div className="results-list">
         {results.map((result, index) => (
           <div
@@ -49,6 +56,11 @@ export default function ResultList({ results, processingTime }) {
             <div className="result-info">
               <h3 className="result-name">{result.songName}</h3>
               <p className="result-artist">{result.artist}</p>
+              {result.matchedSnippet && (
+                <p className="result-snippet" style={{ fontSize: "0.8rem", color: "rgba(255,255,255,0.5)", marginTop: "4px", fontStyle: "italic" }}>
+                  "...{result.matchedSnippet}..."
+                </p>
+              )}
             </div>
 
             <div className="result-confidence">
