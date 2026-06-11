@@ -1,48 +1,59 @@
-# Project-Introduction-to-AI: Query By Humming System
+# 🎵 MelodyFind: Query By Lyrics System (Speech-to-Text)
 
-Hệ thống Query-By-Humming (Tìm kiếm bài hát qua tiếng ngân nga) bao gồm 3 thành phần chính: Frontend (React/Vite), Backend (Node.js/Express), và AI Service (Python/Flask) cùng cơ sở dữ liệu PostgreSQL.
+Hệ thống Tìm kiếm bài hát qua Lời (Query-By-Lyrics) sử dụng AI Nhận diện Giọng nói (Speech-to-Text) của Google để chuyển lời hát/đọc của bạn thành văn bản. Sau đó, hệ thống dùng thuật toán So sánh Chuỗi (Fuzzy String Matching) để tìm ra bài hát khớp nhất trong Database.
 
-Dưới đây là hướng dẫn cách cài đặt và chạy chương trình trên môi trường Local.
+Dự án bao gồm 3 thành phần chính: Frontend (React/Vite), Backend (Node.js/Express), và AI Service (Python/Flask) cùng cơ sở dữ liệu PostgreSQL.
 
-## Yêu cầu hệ thống (Prerequisites)
+---
 
+## 🛠️ Yêu cầu hệ thống (Prerequisites)
 - **Node.js** (phiên bản 18.x trở lên)
 - **Python** (phiên bản 3.9 trở lên)
 - **PostgreSQL** (cài đặt và chạy server PostgreSQL)
 
-## 1. Cài đặt Cơ sở dữ liệu (Database)
+---
 
-1. Mở công cụ quản lý PostgreSQL (pgAdmin hoặc psql terminal).
-2. Tạo một database mới (ví dụ: `qbh_db`).
-3. Chạy các lệnh SQL trong file `database/schema.sql` để tạo các bảng cần thiết.
+## 1️⃣ Cài đặt và Chuẩn bị Cơ sở dữ liệu (Database)
 
-## 2. Khởi chạy AI Service (Python)
+1. Mở công cụ quản lý PostgreSQL (như pgAdmin hoặc terminal psql).
+2. Tạo một database mới, ví dụ: `music` hoặc `melodyfind`.
+3. Mở terminal, di chuyển vào thư mục `database` và chạy script sau để tự động tạo bảng và thêm dữ liệu lời bài hát mẫu:
+   ```bash
+   cd database
+   python seed.py --db "postgresql://postgres:mat_khau_cua_ban@localhost:5432/ten_database_cua_ban"
+   ```
+   *(Nhớ thay đổi username, password và tên database cho đúng với máy của bạn nhé)*
 
-AI Service xử lý trích xuất cao độ (Pitch Extraction) và thuật toán DTW.
+---
+
+## 2️⃣ Khởi chạy AI Service (Python)
+
+AI Service chịu trách nhiệm nhận diện giọng nói và tìm kiếm bài hát.
+**⚠️ QUAN TRỌNG:** Bạn bắt buộc phải chạy trong môi trường ảo (virtual environment) để hệ thống nhận diện được các thư viện như `SpeechRecognition`, `thefuzz`...
 
 ```bash
 # Di chuyển vào thư mục ai-service
 cd ai-service
 
-# (Tùy chọn) Tạo môi trường ảo (virtual environment)
+# Tạo môi trường ảo (nếu chưa có)
 python -m venv venv
-# Kích hoạt môi trường ảo (Windows)
-venv\Scripts\activate
-# Kích hoạt môi trường ảo (Mac/Linux)
-# source venv/bin/activate
 
-# Cài đặt các thư viện phụ thuộc
-venv\Scripts\activate
+# Kích hoạt môi trường ảo (Dành cho Windows)
+.\venv\Scripts\activate
+
+# Cài đặt các thư viện phụ thuộc (Chỉ cần làm 1 lần)
+pip install -r requirements.txt
 
 # Khởi chạy Flask server
 python app.py
 ```
+*Mặc định AI Service sẽ chạy tại: `http://localhost:5000`*
 
-_Mặc định AI Service sẽ chạy tại: `http://localhost:5000`_
+---
 
-## 3. Khởi chạy Backend API Gateway (Node.js)
+## 3️⃣ Khởi chạy Backend API Gateway (Node.js)
 
-Backend xử lý API gateway và giao tiếp giữa Frontend và AI Service.
+Backend xử lý giao tiếp giữa Frontend và AI Service.
 
 ```bash
 # Mở một terminal mới, di chuyển vào thư mục backend
@@ -51,15 +62,16 @@ cd backend
 # Cài đặt các thư viện phụ thuộc
 npm install
 
-# Khởi chạy server ở chế độ dev
+# Khởi chạy server
 npm run dev
 ```
+*Mặc định Backend sẽ chạy tại: `http://localhost:3000`*
 
-_Mặc định Backend sẽ chạy tại: `http://localhost:3000` (hoặc cổng được cấu hình trong file .env)_
+---
 
-## 4. Khởi chạy Frontend (React / Vite)
+## 4️⃣ Khởi chạy Frontend (React / Vite)
 
-Frontend giao diện người dùng cho phép thu âm và upload file.
+Frontend là giao diện người dùng để thu âm và hiển thị kết quả.
 
 ```bash
 # Mở một terminal mới, di chuyển vào thư mục frontend
@@ -71,9 +83,16 @@ npm install
 # Khởi chạy Vite dev server
 npm run dev
 ```
-
-_Mặc định Frontend sẽ chạy tại: `http://localhost:5173`_
+*Mặc định Frontend sẽ chạy tại: `http://localhost:5173`*
 
 ---
 
-**Lưu ý:** Đảm bảo cấu hình các biến môi trường (`.env`) trong `backend` và `ai-service` sao cho phù hợp với thông tin kết nối CSDL và các cổng (ports) đang sử dụng.
+## 📝 Lưu ý Cấu hình `.env`
+Đảm bảo bạn đã tạo file `.env` trong thư mục `ai-service` và `backend` với nội dung phù hợp. 
+
+Ví dụ file `ai-service/.env`:
+```env
+DATABASE_URL=postgresql://postgres:mat_khau_cua_ban@localhost:5432/ten_database_cua_ban
+AI_SERVICE_PORT=5000
+FLASK_DEBUG=true
+```
